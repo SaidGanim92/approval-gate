@@ -10,6 +10,7 @@ terminal leaves no copy at all.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -17,6 +18,8 @@ import time
 MARGIN = 65536   # how far before the prompt's hook the helper looks (the queued prompt is written first)
 SECONDS = 6.0    # how long it keeps watching for the rows that are written after the hook returns
 NEAR = 96        # an approval is the word, a separator and the code: how far before a code the word is looked for
+OPENS = re.compile(rb'(?<!\\)"(?: |\\[nrt])*$')   # a quoted string starts right before, give or take blanks typed first
+CLOSES = re.compile(rb'(?: |\\[nrt])*"')          # and ends right after
 
 
 def marks(paths):
@@ -39,10 +42,11 @@ def spellings(words):
     return list(dict.fromkeys(found))
 
 
-def once(path, start, needles, words=None):
+def once(path, start, needles, words=None, alone=False):
     """Mask the needles found from start to the end of the file. Returns how many were masked.
     words (see spellings): mask a needle only where one of these stands shortly before it. A typed code that
-    was wrong may be an ordinary word, and the rest of the log has to stay as it was."""
+    was wrong may be an ordinary word, and the rest of the log has to stay as it was.
+    alone: mask a needle only where it is all that a quoted string holds: a message that was nothing but it."""
     masked = 0
     try:
         with open(path, "r+b") as f:
@@ -52,7 +56,11 @@ def once(path, start, needles, words=None):
                 at = data.find(needle)
                 while at != -1:
                     before = data[max(0, at - NEAR):at].lower()
-                    if words is None or any(word in before for word in words):
+                    if alone:
+                        fits = OPENS.search(before) and CLOSES.match(data, at + len(needle))
+                    else:
+                        fits = words is None or any(word in before for word in words)
+                    if fits:
                         f.seek(start + at)
                         f.write(b"*" * len(needle))
                         masked += 1
@@ -64,27 +72,30 @@ def once(path, start, needles, words=None):
 
 def run(payload, sleep=time.sleep):
     """secrets: the typed codes. sure: those among them that are the owner's code, masked wherever they stand.
-    words: the approval words; with them, the other codes are masked only where they follow one."""
+    words: the approval words; with them, the other codes are masked only where they follow one.
+    whole: what was typed as a message of its own and may be the code, masked only where it is a whole message."""
     codes = [s for s in payload.get("secrets", []) if isinstance(s, str) and s]
     sure = [s for s in payload.get("sure", []) if isinstance(s, str) and s]
     words = spellings(payload.get("words") or []) or None
     anywhere = [s.encode("utf-8") for s in codes if words is None or s in sure]
     near = [s.encode("utf-8") for s in codes if words is not None and s not in sure]
+    whole = [s.encode("utf-8") for s in payload.get("whole", []) if isinstance(s, str) and s]
     targets = [m for m in payload.get("marks", []) if isinstance(m, list) and len(m) == 2]
     deadline = time.time() + float(payload.get("seconds", SECONDS))
-    while codes and targets:
+    while (codes or whole) and targets:
         for path, start in targets:
             once(path, start, anywhere)
             once(path, start, near, words)
+            once(path, start, whole, alone=True)
         if time.time() >= deadline:
             break
         sleep(0.25)
 
 
-def start(launcher, secrets_list, paths, seconds=SECONDS, words=None, sure=()):
+def start(launcher, secrets_list, paths, seconds=SECONDS, words=None, sure=(), whole=()):
     """Start the helper in the background. The codes travel on its stdin, never on a command line."""
     targets = marks(paths)
-    if not targets or not secrets_list:
+    if not targets or not (secrets_list or whole):
         return False
     options = {"stdin": subprocess.PIPE, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
     if os.name == "posix":
@@ -94,7 +105,7 @@ def start(launcher, secrets_list, paths, seconds=SECONDS, words=None, sure=()):
     try:
         child = subprocess.Popen([sys.executable, launcher, "scrub"], **options)
         child.stdin.write(json.dumps({"secrets": secrets_list, "sure": list(sure), "words": list(words or []),
-                                      "marks": targets, "seconds": seconds}).encode("utf-8"))
+                                      "whole": list(whole), "marks": targets, "seconds": seconds}).encode("utf-8"))
         child.stdin.close()
     except OSError:
         return False

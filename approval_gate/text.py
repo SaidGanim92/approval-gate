@@ -27,18 +27,25 @@ TEXT = {
                      "run in their own terminal: {cmd} install (if they changed the code themselves a moment ago, a new "
                      "session is enough).",
     "deny_error": "Approval Gate could not check this call, so it was blocked. Stop and tell the user.",
-    "ok_exact": "✓ Approval Gate: one action approved: {what}",
-    "ok_exact_many": "✓ Approval Gate: the {n} actions that were stopped are approved, once each: {what}",
-    "ok_tool": "✓ Approval Gate: up to {n} actions approved for: {what}",
-    "ok_any": "✓ Approval Gate: the next {n} actions that need approval are approved. Nothing had been stopped yet, so this approval "
-              "is not tied to a specific action.",
-    "ok_any_one": "✓ Approval Gate: the next action that needs approval is approved. Nothing had been stopped yet, so this approval "
-                  "is not tied to a specific action.",
+    "ok_exact": "✓ APPROVED. Approval Gate: one action approved: {what}",
+    "ok_exact_many": "✓ APPROVED. Approval Gate: the {n} actions that were stopped are approved, once each: {what}",
+    "ok_tool": "✓ APPROVED. Approval Gate: up to {n} actions approved for: {what}",
+    "ok_any": "✓ APPROVED. Approval Gate: the next {n} actions that need approval are approved. Nothing had been stopped yet, so "
+              "this approval is not tied to a specific action.",
+    "ok_any_one": "✓ APPROVED. Approval Gate: the next action that needs approval is approved. Nothing had been stopped yet, so "
+                  "this approval is not tied to a specific action.",
     "ok_until": "Valid until {time}.",
-    "ok_unseen": " The message with your code did not reach Claude.",
+    "ok_unseen": "This is not an error. Your message was held back on purpose, and your code did not reach Claude.",
     "ok_next": "Now type in the chat: continue",
     "ok_next_any": "Now tell Claude in the chat what to do.",
+    "ok_screen": "Your message may still be on your screen. Do not send Claude a screenshot that shows it.",
     "wrong": "✗ Approval Gate: wrong code (attempt {n} of {max}). The message did not reach Claude.",
+    "slip_near": "✗ Approval Gate: this is not an approval, and it did not reach Claude. An approval is the word {word}, a space, "
+                 "and then your code. Check that there is a space after the word and that the keyboard types English letters, "
+                 "then type it again. This was not counted as a wrong code.",
+    "slip_lone": "✗ Approval Gate: this message is one word that looks like a code, so it did not reach Claude. To approve, type "
+                 "the word {word}, a space, and then your code. If it was an ordinary message, send it again with another word "
+                 "next to it.",
     "lockedout": "✗ Approval Gate: too many wrong codes. The gate is shut until {time} and accepts no approval until then. "
                  "The message did not reach Claude.",
     "failed": "✗ Approval Gate ran into an error and did not check this message, so it was not sent to Claude. Try again.",
@@ -47,6 +54,8 @@ TEXT = {
                        "If you changed the code yourself a moment ago, a new session is enough.",
     "context": "Approval Gate: the user typed a valid approval. Approved: {what}. Valid until {time}. "
                "Run exactly that, and nothing else that needs approval.",
+    "context_many": "Approval Gate: the user typed {n} valid approvals. Approved in all: {what}. The first of them runs out at "
+                    "{time}. Run exactly that, and nothing else that needs approval.",
     "what_exact": "exactly this: {what}",
     "what_tool": "up to {n} actions of {what}",
     "what_any": "the next {n} action(s) that need approval",
@@ -63,8 +72,11 @@ TEXT = {
     "mode_free": "exempt",
     "tty": "Run this command in your own terminal, not through Claude.",
     "install_title": "Approval Gate: install",
+    "install_intro": "A few questions follow. Nothing is installed until this window shows the line: ✓ Approval Gate is installed.",
     "modes_help": "What should be gated? On each line: 1 = word + code, 2 = always locked, 0 = off. Enter keeps the value in brackets.",
-    "ask_word": "Approval word [{default}]: ",
+    "modes_bad": "Type 0, 1 or 2, or press Enter. This line is visible: do not type your code here. If you just did, choose a "
+                 "different code, and do not paste this window's text into a chat.",
+    "ask_word": "Approval word (a plain word that Claude may see, not your code) [{default}]: ",
     "word_bad": "One word, no spaces, 2 to 20 characters.",
     "ask_code": "New personal code (8 to 64 English letters and digits, at least one of each; typing is hidden): ",
     "ask_again": "Again, to confirm: ",
@@ -79,7 +91,9 @@ TEXT = {
     "settings_bad": "The settings file {path} is not valid JSON. It was left untouched.",
     "path_bad": "Cannot install in {path}: the path holds a character that cannot be quoted safely (a quote, $ or `). Pick another folder with --home.",
     "installed": "✓ Approval Gate is installed.\n  Folder: {home}\n  Claude Code settings: {settings}\n  Settings backup: {backup}\n  Approval word: {word}\n"
-                 "Open a new Claude Code session so the hooks load.\nTo approve an action, type in the chat, as a message of its own: {word} followed by your code.",
+                 "Open a new Claude Code session so the hooks load.\nTo approve an action, type in the chat, as a message of its own: "
+                 "the word {word}, a space, and your code.\nClaude Code shows that message as blocked by a hook. When the line "
+                 "under it starts with ✓, the approval worked.",
     "installed_nohooks": "✓ Approval Gate is set up in {home}. The hooks were not registered in Claude Code's settings.",
     "uninstalled": "✓ The hooks were removed from the settings ({settings}). Backup: {backup}",
     "purged": "✓ The folder {home} was deleted.",
@@ -108,7 +122,7 @@ TEXT = {
     "ev_approved": "approved", "ev_used": "passed", "ev_blocked": "stopped", "ev_locked": "locked",
     "ev_wrong_code": "wrong code", "ev_locked_out": "lockout", "ev_self": "reached for the gate", "ev_tamper": "hooks removed",
     "ev_error": "error", "ev_installed": "installed", "ev_uninstalled": "uninstalled", "ev_code_set": "code set", "ev_rules": "rules changed",
-    "ev_tampered": "settings changed without the code", "ev_revoked": "approvals cancelled",
+    "ev_tampered": "settings changed without the code", "ev_revoked": "approvals cancelled", "ev_slip": "not an approval",
 }
 
 DEFAULT_WORD = "approve"

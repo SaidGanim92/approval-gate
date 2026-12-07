@@ -1,4 +1,7 @@
 """Run from the folder that holds gate.py:   python3 -m unittest discover -s tests -v"""
+import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -536,6 +539,7 @@ class HooksTest(Installed):
             record = approve.grant(state, approve.check(CODE, self.config["key"]), "s1", 1, 900, time.time())
         self.assertEqual(record["bind"]["kind"], "exact")
         self.assertNotIn("did not reach", hooks.granted_text(record, in_chat=False))
+        self.assertNotIn("screenshot", hooks.granted_text(record, in_chat=False))
         self.assertIn("did not reach Claude", hooks.granted_text(record))
         self.assertIn("continue", hooks.granted_text(record, in_chat=False))
 
@@ -632,6 +636,59 @@ class HooksTest(Installed):
         out = self.say("ok approve %s and continue" % CODE)
         self.assertEqual(out["decision"], "block")
         self.assertIsNone(self.tool(GEN, {"prompt": "a cat"}))
+
+    def test_an_approval_gone_wrong_never_reaches_the_model(self):
+        self.tool(GEN, {"prompt": "a cat"})
+        other_keys = "אןמש7נןאק"   # what a code turns into when the keyboard is set to another alphabet
+        for prompt, kind in (("approve" + CODE, "near"), ("Approve:" + CODE + " x2", "near"),
+                             ("approve " + other_keys, "near"), ("approve" + other_keys + ".", "near"),
+                             (CODE, "lone"), ("  " + CODE + "\n", "lone"), ("wrong001", "lone"), (other_keys, "lone")):
+            out = self.say(prompt)
+            self.assertEqual(out["decision"], "block", prompt)
+            self.assertIn("did not reach Claude", out["reason"])
+            self.assertIn("the word approve, a space, and then your code", out["reason"])
+            self.assertEqual(hooks.slips(prompt, [WORD])[0], kind, prompt)
+        state = self.store.state()
+        self.assertEqual(state.get("fails", []), [])       # not a guess at the code: nothing is counted
+        self.assertEqual(state.get("approvals", []), [])   # and nothing is approved
+        self.assertIn("a cat", self.say("approve " + CODE)["reason"])   # what was stopped is still waiting
+        self.assertIsNone(self.tool(GEN, {"prompt": "a cat"}))
+
+    def test_an_approval_gone_wrong_is_masked_in_the_log(self):
+        self.say(CODE)
+        args, kwargs = self.scrub.call_args
+        self.assertEqual((args[1], kwargs["whole"], kwargs["sure"]), ([], [CODE], []))
+        self.say("approve" + CODE)
+        args, kwargs = self.scrub.call_args
+        self.assertEqual((args[1], kwargs["whole"], kwargs["sure"]), ([CODE], [], []))
+        self.assertEqual(hooks._spellings("אב12"), ["אב12", "\\u05d0\\u05d112"])
+
+    def test_what_only_looks_a_little_like_one_goes_through(self):
+        for prompt in ("approve the plan", "approve it", "approve v2", "approve PR #12345678", "approve report-2024.pdf",
+                       "approve https://example.com/pr/12345678", "https://example.com/page2", "report-2024.pdf",
+                       "abcdefghij", "1234567890", "short1", "approve", "see " + "x" * 70 + "1"):
+            self.assertIsNone(hooks.slips(prompt, [WORD]), prompt)
+            self.assertIsNone(self.say(prompt), prompt)
+        self.scrub.assert_not_called()
+        started = time.time()
+        self.assertIsNone(hooks.slips("approve" + " " * 200000 + "!", [WORD]))   # a long run of spaces is read once
+        self.assertLess(time.time() - started, 2)
+
+    def test_a_right_code_reads_as_approved_and_not_as_an_error(self):
+        said = self.say("approve " + CODE)["reason"]
+        self.assertTrue(said.startswith("✓ APPROVED."), said)
+        self.assertIn("This is not an error.", said)
+        self.assertIn("Do not send Claude a screenshot", said)
+
+    def test_claude_is_told_of_every_approval_in_force(self):
+        self.say("approve " + CODE)
+        self.say("approve " + CODE)
+        told = self.say("continue")["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("2 valid approvals", told)
+        self.assertIn("the next 2 action(s) that need approval", told)
+        self.assertIsNone(self.tool(GEN, {"prompt": "a cat"}))
+        self.assertIsNone(self.tool(GEN, {"prompt": "a dog"}))
+        self.assertIsNotNone(self.tool(GEN, {"prompt": "a bird"}))
 
     def test_locked_category_cannot_be_approved(self):
         self.say("approve " + CODE)
@@ -786,6 +843,37 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(after, ["built /src/version2/main.py", "Approve:  ********", "אשר ********", "approve *********",
                                  "********* far from the word"])
 
+    def test_a_run_typed_on_its_own_is_masked_only_where_it_is_the_whole_message(self):
+        rows = [json.dumps({"type": "tool", "content": "wrote report2024 and report2024.pdf"}),
+                json.dumps({"type": "queue", "content": "report2024"}),
+                json.dumps({"type": "queue", "content": " report2024\n"}),
+                json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "report2024"}]}}),
+                json.dumps({"type": "queue", "content": 'say "report2024" twice'})]
+        with open(self.path, "w") as f:
+            f.write("\n".join(rows) + "\n")
+        size = os.path.getsize(self.path)
+        scrub.run({"whole": ["report2024"], "words": [WORD], "marks": [[self.path, 0]], "seconds": 0})
+        with open(self.path) as f:
+            after = [json.loads(line) for line in f]
+        self.assertEqual(os.path.getsize(self.path), size)
+        self.assertEqual([row.get("content") for row in after[:3]],
+                         ["wrote report2024 and report2024.pdf", "**********", " **********\n"])
+        self.assertEqual(after[3]["message"]["content"][0]["text"], "**********")
+        self.assertEqual(after[4]["content"], 'say "report2024" twice')
+
+    def test_a_run_typed_after_the_word_is_masked_in_either_spelling(self):
+        run = "אןמש7נןאק"
+        rows = [json.dumps({"content": run + " far from the word"}, ensure_ascii=False),
+                json.dumps({"content": "approve" + run}),
+                json.dumps({"content": "approve " + run}, ensure_ascii=False)]
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write("\n".join(rows) + "\n")
+        scrub.run({"secrets": hooks._spellings(run), "words": [WORD], "marks": [[self.path, 0]], "seconds": 0})
+        with open(self.path, encoding="utf-8") as f:
+            after = [json.loads(line)["content"] for line in f]
+        self.assertEqual(after[0], run + " far from the word")
+        self.assertEqual((after[1].strip("*"), after[2].strip("*")), ("approve", "approve "))
+
     def test_keeps_watching_for_rows_written_later(self):
         def later(_):
             with open(self.path, "a") as f:
@@ -814,6 +902,20 @@ class CliTest(Installed):
         self.assertIn("Settings sealed with your code: yes", lines)
         self.assertIn("always locked", lines)
         self.assertIn("Hooks registered in %s: yes" % self.settings_path, lines)
+
+    def test_a_code_typed_into_a_visible_line_is_answered_and_not_taken(self):
+        home = os.path.join(os.path.realpath(self.tmp.name), "second")
+        typed = iter([CODE, "", "", "", "", "", ""])   # the code lands in the first, visible line; then Enter on each line
+        shown = io.StringIO()
+        with mock.patch.object(cli, "_terminal"), mock.patch("builtins.input", lambda prompt="": next(typed)), \
+                mock.patch("getpass.getpass", return_value=CODE), contextlib.redirect_stdout(shown):
+            cli.cmd_install(argparse.Namespace(home=home, settings=None, no_hooks=True))
+        shown = shown.getvalue()
+        self.assertIn("Nothing is installed until", shown)
+        self.assertEqual(shown.count("do not type your code here"), 1)
+        self.assertIn("is set up in", shown)
+        self.assertEqual(Store(home).config()["modes"], rules.DEFAULT_MODES)
+        self.assertTrue(hooks.trusted(Store(home).config(), None))
 
     def test_own_rules_need_the_seal_and_take_effect(self):
         seed = approve.check(CODE, self.config["key"])
@@ -934,6 +1036,24 @@ class LauncherTest(Installed):
         self.assertIn("approve *********", text_now)
         self.assertEqual(len(text_now.splitlines()[0]) + 1, size)
         self.assertEqual(len(self.store.state()["approvals"]), 1)
+
+    def test_a_code_typed_on_its_own_is_held_back_and_masked_in_the_session_log(self):
+        log = os.path.join(self.tmp.name, "session.jsonl")
+        with open(log, "w") as f:
+            f.write(json.dumps({"type": "tool", "content": "made %s.png" % CODE}) + "\n")
+            f.write(json.dumps({"type": "queue-operation", "content": CODE}) + "\n")
+        done = self.run_hook({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "transcript_path": log,
+                              "prompt": CODE})
+        self.assertIn("one word that looks like a code", json.loads(done.stdout)["reason"])
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            with open(log) as f:
+                rows = [json.loads(line)["content"] for line in f]
+            if rows[1] != CODE:
+                break
+            time.sleep(0.1)
+        self.assertEqual(rows, ["made %s.png" % CODE, "*" * len(CODE)])
+        self.assertEqual(self.store.state().get("approvals", []), [])
 
 
 class TextTest(unittest.TestCase):

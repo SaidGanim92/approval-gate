@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Found by installing 0.1.0 on a real machine and approving from the Claude Code desktop app.
+
+- A right code is answered with `✓ APPROVED.` and a line saying that the held-back message is not an error. The desktop app shows the answer under the title "A hook blocked your prompt", which read as a failure.
+- A message that is the approval word followed by something that is not a code (no space after the word, or a keyboard set to another alphabet) is held back and explained. Before, it went on to the model with the code in it. It is not counted as a wrong code, and what was stopped keeps waiting.
+- A message that is a single run of 8 to 64 letters and digits is held back too, because it may be the code typed without the word. In the session log it is masked only where it is the whole message.
+- With several approvals in force, the model is told about all of them, not only the last one.
+- The answer to a right code warns against sending Claude a screenshot that shows the approval message.
+- The installer says that nothing is installed until its last line, answers a wrong entry in a visible line with a warning not to type the code there, and says in its last lines what an approval looks like in Claude Code.
+- README: what the gate's answer looks like, the screenshot warning, and a corrected note about sessions that were already open.
+
 ## 0.1.0
 
 First version.

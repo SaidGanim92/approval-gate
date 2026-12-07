@@ -233,6 +233,7 @@ def cmd_install(args):
     sealed = hooks.trusted(config, None)
     _terminal()
     print(t("install_title"))
+    print(t("install_intro"))
     seed = _current_code(store, config) if sealed else None
 
     print(t("modes_help"))
@@ -242,6 +243,8 @@ def cmd_install(args):
         default = rules.MODES.index(current.get(name, rules.DEFAULT_MODES[name]))
         answer = None
         while answer not in ("", "0", "1", "2"):
+            if answer is not None:   # these lines are visible, and a code typed into one is a code to throw away
+                print(t("modes_bad"))
             answer = input("  %s [%d]: " % (t("cat_" + name), default)).strip()
         modes[name] = rules.MODES[int(answer or default)]
 

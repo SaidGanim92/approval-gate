@@ -79,13 +79,15 @@ The installer asks three things:
 - **Your approval word.** One word of 2 to 20 characters, in any language. It marks a message as an approval. Claude sees the word, so it protects nothing by itself. The default is `approve`.
 - **Your code**, typed twice with hidden typing: 8 to 64 English letters and digits, with at least one letter and one digit. The code is the secret. Use 12 characters or more, and not a password you use elsewhere. [SECURITY.md](SECURITY.md#guessing-the-code) explains why.
 
+The first two answers are typed in visible lines. Type your code only where the line says that the typing is hidden. Nothing is installed until the last line reads `✓ Approval Gate is installed.`
+
 Then it:
 
 - copies the program to `~/.approval-gate/app`,
 - saves a backup of `~/.claude/settings.json` next to it and adds two hooks to the file,
 - prints where everything is.
 
-Open a new Claude Code session afterwards. Sessions that were already open keep running without the gate.
+Open a new Claude Code session afterwards. A session that was already open keeps running without the gate until it restarts. The desktop app can restart a session between two messages, so an open session there may start being gated without you doing anything.
 
 ## What you choose
 
@@ -151,9 +153,22 @@ Type the approval as a message of its own:
 - Five wrong codes within 15 minutes shut the gate for 15 minutes.
 - `python3 ~/.approval-gate/app/gate.py revoke` cancels the approvals that are still in force.
 
+### What the answer looks like
+
+The gate holds your approval message back, so Claude Code reports it as stopped by a hook. The desktop app shows a card titled "A hook blocked your prompt" for a right code as well as for a wrong one. Read the line under the title:
+
+| The line starts with | What it means |
+| --- | --- |
+| `✓ APPROVED.` | The approval is in force. Tell Claude to continue. |
+| `✗ Approval Gate: wrong code` | The code was not yours. Five of these within 15 minutes shut the gate for 15 minutes. |
+| `✗ Approval Gate: this is not an approval` | The word was followed by something that is not a code: no space after the word, or a keyboard set to another alphabet. The message is held back and is not counted as a wrong code. |
+| `✗ Approval Gate: this message is one word that looks like a code` | The message was a single run of 8 to 64 letters and digits. It may be your code without the word, so it is held back too. If it was an ordinary message, send it again with another word next to it. |
+
+The last two rows apply to a message that is that and nothing else. Your code inside a longer sentence, without the approval word in front of it, still reaches Claude.
+
 ### What happens to the message with your code
 
-The gate reads the message before the model does and blocks it, so Claude never receives it. Claude Code still prints the blocked message back on screen and writes it into the session's log file. Right after the message the gate overwrites the code in that log with asterisks. A mistyped code is masked too, where it follows your approval word. The copy on screen stays until you clear or close the window.
+The gate reads the message before the model does and blocks it, so Claude never receives it. Claude Code still prints the blocked message back on screen and writes it into the session's log file. Right after the message the gate overwrites the code in that log with asterisks. A mistyped code is masked too, where it follows your approval word, and so is a run that was held back on its own, where it is the whole message. The copy on screen stays until you clear or close the window. A screenshot of the chat shows it too: do not send Claude one that includes your approval message.
 
 To leave no copy at all, approve from a terminal:
 
@@ -223,7 +238,7 @@ Actions waiting for approval: 0
 
 **I forgot my code.** There is no way to recover it, because it is not stored. Remove the gate by hand and install it again: open `~/.claude/settings.json`, delete the two hook entries whose command runs `gate.py hook`, delete the folder `~/.approval-gate`, and run `install`.
 
-**Where does it work?** It was run with Claude Code in the terminal, in non-interactive mode (`claude -p`). Claude Code's documentation says hook events fire the same way in the interactive terminal, the IDE extensions and the desktop app. The gate was not run there yet, so how each of them shows a blocked approval message is not known. Cloud sessions (Claude Code on the web) do not read `~/.claude/settings.json`, and the gate does not cover them.
+**Where does it work?** It was run with Claude Code in the terminal, in non-interactive mode (`claude -p`), and in the desktop app on macOS. Claude Code's documentation says hook events fire the same way in the interactive terminal and the IDE extensions. The gate was not run there yet, so how each of them shows a blocked approval message is not known. Cloud sessions (Claude Code on the web) do not read `~/.claude/settings.json`, and the gate does not cover them.
 
 **Does it cover subagents?** Yes. In a live session a subagent's call was stopped like any other. After an approval typed in the main chat, the same call from a new subagent ran.
 
@@ -279,7 +294,8 @@ Version 0.1.0 (first release).
   - A stand-in paid tool that costs nothing. The agent's call was stopped and the tool did not run. The approval message was blocked and recorded, and the code was masked in the session log. The same call then ran once. A further call was stopped again.
   - The trial route above, from the interactive installer to `uninstall --purge`.
   - A subagent's call. It was stopped, and after an approval typed in the main chat the same call from a new subagent ran.
-- Not yet tested: the interactive terminal, the desktop app and the IDE extensions, including how each shows a blocked approval message. Bypass mode.
+- Run in the Claude Code desktop app on macOS, with version 0.1.0: a gated shell command was stopped, a wrong code was refused, each right code let one call through, and the next call was stopped again. The changes that came out of that run are in the changelog. They are covered by the unit tests and were not yet run in the app.
+- Not yet tested: the interactive terminal and the IDE extensions, including how each shows a blocked approval message. Bypass mode.
 - Linux should work and was not tested. Windows was not tested.
 
 ## License

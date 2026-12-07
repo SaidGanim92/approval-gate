@@ -40,6 +40,37 @@ def candidates(prompt, words):
     return [way for place in places for way in place]
 
 
+RUN = r"[^\W_]{8,64}"   # letters and digits of any alphabet, as many as a code may have
+COUNT = r"(?:\s*(?:,\s*)?(?:[xX×]\s?\d{1,3}|\d{1,3}\s?[xX×]))?"
+
+
+def _mixed(run):
+    return any(ch.isdigit() for ch in run) and any(ch.isalpha() for ch in run)
+
+
+def slips(prompt, words):
+    """An approval gone wrong, which must not go on to the model any more than a right one:
+    ("near", run): the word, then a run of letters and digits where the code belongs that candidates() does not
+    read as a code: typed with another keyboard layout, or stuck to the word.
+    ("lone", run): such a run and nothing else. It may be the code, typed without the word.
+    None for any other prompt. Only a prompt that is this and nothing else counts, and only a run with a letter
+    and a digit in it, as every code has: an ordinary sentence, a link or a file name goes through."""
+    text = prompt.translate(MARKS).strip().rstrip(" \t\r\n.!,;")
+    for word in words:
+        # As in candidates(): each run of spaces is matched one way only.
+        match = re.fullmatch(re.escape(word) + r"(?:\s+|\s*[:=]\s*|)(" + RUN + ")" + COUNT, text, re.I)
+        if match and _mixed(match.group(1)):
+            return "near", match.group(1)
+    if re.fullmatch(RUN, text) and _mixed(text):
+        return "lone", text
+    return None
+
+
+def _spellings(run):
+    """A run the ways a log file may hold it: as typed, or with its letters written as \\uXXXX."""
+    return list(dict.fromkeys([run, json.dumps(run)[1:-1]]))
+
+
 def _words(config):
     word = config.get("word") if isinstance(config, dict) else None
     return [word] if isinstance(word, str) and word.strip() else [DEFAULT_WORD]
@@ -72,7 +103,8 @@ def trusted(config, pin):
 
 
 def granted_text(record, in_chat=True):
-    """What the owner reads after a right code. in_chat: the code was typed as a chat message, which was then held back."""
+    """What the owner reads after a right code. in_chat: the code was typed as a chat message, which was then held
+    back. Claude Code shows a held-back message as blocked by a hook, so the text says that this is no error."""
     bind = record["bind"]
     if bind["kind"] == "exact":
         first = t("ok_exact" if record["uses"] == 1 else "ok_exact_many", n=record["uses"], what=bind["what"])
@@ -80,8 +112,11 @@ def granted_text(record, in_chat=True):
         first = t("ok_tool", n=record["uses"], what=bind["what"])
     else:
         first = t("ok_any_one" if record["uses"] == 1 else "ok_any", n=record["uses"])
-    return "%s\n%s%s\n%s" % (first, t("ok_until", time=clock(record["expires"])), t("ok_unseen") if in_chat else "",
-                             t("ok_next_any" if bind["kind"] == "any" else "ok_next"))
+    lines = [first, t("ok_until", time=clock(record["expires"])), t("ok_next_any" if bind["kind"] == "any" else "ok_next")]
+    if in_chat:
+        lines[1:1] = [t("ok_unseen")]
+        lines.append(t("ok_screen"))
+    return "\n".join(lines)
 
 
 def _covered(record, left):
@@ -91,6 +126,13 @@ def _covered(record, left):
     if bind["kind"] == "tool":
         return t("what_tool", n=left, what=bind["what"])
     return t("what_any", n=left)
+
+
+def _covered_all(live):
+    """What all the approvals in force cover, the open ones ("the next N actions") added up."""
+    parts = [_covered(record, left) for record, left in live if record["bind"]["kind"] != "any"]
+    spare = sum(left for record, left in live if record["bind"]["kind"] == "any")
+    return "; ".join(parts + ([t("what_any", n=spare)] if spare else []))
 
 
 def decide(store, config, session, tries, now):
@@ -153,8 +195,8 @@ def _prompt(data, store, pin, config, found):
                 live = approve.active(state, config["key"], session, now)
         if not live:
             return None, None
-        record, left = live[-1]
-        text = t("context", what=_covered(record, left), time=clock(record["expires"]))
+        first = min(record["expires"] for record, _ in live)   # the model is told of every approval, not only the last
+        text = t("context" if len(live) == 1 else "context_many", n=len(live), what=_covered_all(live), time=clock(first))
         return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}, None
     if not safe:
         store.log("tampered", session=session, where="prompt")
@@ -177,17 +219,28 @@ def on_prompt(data, store, pin):
     if not approve.config_ok(config):   # the word itself may have been changed: look for the usual ones too
         words = list(dict.fromkeys(words + [DEFAULT_WORD]))
     found = candidates(prompt, words)
+    slip = None if found else slips(prompt, words)
     right = None
     try:
-        out, right = _prompt(data, store, pin, config, found)
+        if slip:
+            # Held back and explained. It is no guess at the code, so it is not counted as a wrong one, and what
+            # was stopped keeps waiting for the approval.
+            store.log("slip", session=str(data.get("session_id") or ""), kind=slip[0])
+            out = _block(t("slip_" + slip[0], word=words[0]))
+        else:
+            out, right = _prompt(data, store, pin, config, found)
     except Exception as error:
         store.log("error", where="prompt", error=type(error).__name__)
-        out = _block(t("failed")) if found else None   # a typed code never goes on to the model
+        out = _block(t("failed")) if found or slip else None   # a typed code never goes on to the model
     if out and out.get("decision") == "block":
         from . import scrub
         # The owner's code is masked wherever it stands. A code that was wrong may be an ordinary word of the
-        # conversation, so it is masked only where it follows the approval word.
-        scrub.start(store.launcher, [code for code, _, _ in found], _logs(data), words=words, sure=[right] if right else [])
+        # conversation, so it is masked only where it follows the approval word, and a run that was typed on its
+        # own only where it is the whole message.
+        run = _spellings(slip[1]) if slip else []
+        near = run if slip and slip[0] == "near" else []
+        scrub.start(store.launcher, [code for code, _, _ in found] + near, _logs(data), words=words,
+                    sure=[right] if right else [], whole=run if slip and slip[0] == "lone" else [])
     return out
 
 

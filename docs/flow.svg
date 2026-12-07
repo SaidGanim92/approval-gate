@@ -39,8 +39,8 @@
 
     <rect x="20" y="308" width="880" height="56" rx="8" fill="#13241a" stroke="#2f6b45"/>
     <text x="28" y="331" fill="#7ee2a0" font-weight="700">Gate</text>
-    <text x="112" y="331" fill="#b6f0c8">✓ one action approved: generate_video: a red bicycle on a beach [duration=8]</text>
-    <text x="112" y="353" fill="#b6f0c8">Valid until 14:32. The message with your code did not reach Claude.</text>
+    <text x="112" y="331" fill="#b6f0c8">✓ APPROVED. One action approved: generate_video: a red bicycle on a beach [duration=8]</text>
+    <text x="112" y="353" fill="#b6f0c8">Valid until 14:32. Your code did not reach Claude.</text>
 
     <text x="28" y="454" fill="#8b93a1">The approval covers this one call. A longer video or more copies is stopped again.</text>
   </g>
