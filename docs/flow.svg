@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 482" width="920" height="482" role="img" aria-labelledby="t d">
+  <title id="t">Approval Gate: a paid call is stopped, approved with a word and a code, and runs once</title>
+  <desc id="d">Claude tries to start a video generation. The gate stops it. Claude says what it is about to run and what it costs. The user types the approval word and a personal code. The gate confirms the approved action and Claude never receives the message. The user types continue, and the generation runs once.</desc>
+  <rect width="920" height="482" rx="14" fill="#0f1115"/>
+  <rect width="920" height="40" rx="14" fill="#1a1d24"/>
+  <rect y="26" width="920" height="14" fill="#1a1d24"/>
+  <circle cx="24" cy="20" r="6" fill="#ff5f57"/>
+  <circle cx="44" cy="20" r="6" fill="#febc2e"/>
+  <circle cx="64" cy="20" r="6" fill="#28c840"/>
+  <text x="460" y="25" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#8b93a1">Claude Code with Approval Gate</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+    <g fill="#8b93a1">
+      <text x="28" y="78">You</text>
+      <text x="28" y="108">Claude</text>
+      <text x="28" y="204">Claude</text>
+      <text x="28" y="394">You</text>
+      <text x="28" y="424">Claude</text>
+    </g>
+    <g fill="#e6e9ef">
+      <text x="112" y="78">make me a product video</text>
+      <text x="112" y="204">I am about to run generate_video: "a red bicycle on a beach", 8 seconds.</text>
+      <text x="112" y="226">It costs 40 credits and the balance is 310.</text>
+      <text x="112" y="248">To approve, type the word approve and your personal code.</text>
+      <text x="112" y="394">continue</text>
+    </g>
+    <g fill="#8b93a1">
+      <text x="112" y="108">(tries to start a video generation)</text>
+      <text x="112" y="424">(the generation runs, once)</text>
+    </g>
+
+    <rect x="20" y="126" width="880" height="42" rx="8" fill="#2a1719" stroke="#7a2e33"/>
+    <text x="28" y="152" fill="#ff8a8a" font-weight="700">Gate</text>
+    <text x="112" y="152" fill="#ffb3b3">stopped: paid generation needs your approval</text>
+
+    <rect x="20" y="266" width="880" height="34" rx="8" fill="#1b2230" stroke="#3b4a66"/>
+    <text x="28" y="288" fill="#9ec1ff" font-weight="700">You</text>
+    <text x="112" y="288" fill="#e6e9ef">approve tuna7Kite42x</text>
+    <text x="892" y="288" text-anchor="end" fill="#8b93a1">your word, then your code</text>
+
+    <rect x="20" y="308" width="880" height="56" rx="8" fill="#13241a" stroke="#2f6b45"/>
+    <text x="28" y="331" fill="#7ee2a0" font-weight="700">Gate</text>
+    <text x="112" y="331" fill="#b6f0c8">✓ one action approved: generate_video: a red bicycle on a beach [duration=8]</text>
+    <text x="112" y="353" fill="#b6f0c8">Valid until 14:32. The message with your code did not reach Claude.</text>
+
+    <text x="28" y="454" fill="#8b93a1">The approval covers this one call. A longer video or more copies is stopped again.</text>
+  </g>
+</svg>
